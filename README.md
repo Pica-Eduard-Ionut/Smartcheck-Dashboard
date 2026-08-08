@@ -52,7 +52,7 @@ The setup script clones the SmartCheck API repository into `api/`.
 Build and start the application:
 
 ```bash
-podman compose up -d -- build
+podman compose up -d --build
 ```
 
 The dashboard is available at:
