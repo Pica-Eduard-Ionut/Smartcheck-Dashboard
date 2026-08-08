@@ -1,0 +1,690 @@
+<!doctype html>
+
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <title>SMART Disk Monitor</title>
+
+    <link
+      rel="stylesheet"
+      href="{{ url_for('static', filename='dashboard.css') }}"
+    />
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  </head>
+
+  <body>
+    <div class="dashboard">
+      <header class="topbar">
+        <div>
+          <div class="eyebrow">HOMELAB / STORAGE</div>
+
+          <h1>SMART Disk Monitor</h1>
+
+          <p class="subtitle">Drive health and SMART statistics</p>
+        </div>
+
+        <div class="status">
+          <span class="status-dot"></span>
+
+          <span> Monitoring </span>
+        </div>
+      </header>
+
+      <section class="cards">
+        <!-- Temperature -->
+
+        <div class="card temperature">
+          <div class="card-label">TEMPERATURE</div>
+
+          <div class="card-value">
+            <span id="current-temperature"> -- </span>
+
+            <span class="unit"> °C </span>
+          </div>
+
+          <div class="card-detail" id="temperature-detail">Loading...</div>
+        </div>
+
+        <!-- Power-On Hours -->
+
+        <div class="card">
+          <div class="card-label">POWER-ON HOURS</div>
+
+          <div class="card-value">
+            <span id="current-hours"> -- </span>
+
+            <span class="unit"> h </span>
+          </div>
+
+          <div class="card-detail">Total drive operating time</div>
+        </div>
+
+        <!-- Drive Wear / Health -->
+
+        <div class="card wear">
+          <div class="card-label">DRIVE WEAR</div>
+
+          <div class="card-value">
+            <span id="current-wear"> -- </span>
+
+            <span class="unit"> % </span>
+          </div>
+
+          <div class="progress">
+            <div id="wear-progress"></div>
+          </div>
+
+          <div class="card-detail" id="wear-detail">SSD health remaining</div>
+        </div>
+
+        <!-- Power Cycles -->
+
+        <div class="card">
+          <div class="card-label">POWER CYCLES</div>
+
+          <div class="card-value">
+            <span id="current-cycles"> -- </span>
+          </div>
+
+          <div class="card-detail">Total power cycles</div>
+        </div>
+      </section>
+
+      <section class="charts-section">
+        <div class="section-header">
+          <div>
+            <h2>SMART History</h2>
+
+            <p>Drive statistics over the selected period</p>
+          </div>
+
+          <div class="period-selector">
+            <button
+              type="button"
+              class="period-button active"
+              data-limit="7"
+              onclick="setPeriod(7)"
+            >
+              Last 7
+            </button>
+
+            <button
+              type="button"
+              class="period-button"
+              data-limit="30"
+              onclick="setPeriod(30)"
+            >
+              Last 30
+            </button>
+          </div>
+        </div>
+
+        <section class="charts">
+          <!-- Temperature -->
+
+          <div class="chart-card">
+            <div class="chart-header">
+              <div>
+                <h2>Temperature</h2>
+
+                <p>Drive temperature over time</p>
+              </div>
+
+              <span class="chart-unit"> °C </span>
+            </div>
+
+            <div class="chart-container">
+              <canvas id="temperatureChart"></canvas>
+            </div>
+          </div>
+
+          <!-- Power-On Hours -->
+
+          <div class="chart-card">
+            <div class="chart-header">
+              <div>
+                <h2>Power-On Hours</h2>
+
+                <p>Total drive operating time</p>
+              </div>
+
+              <span class="chart-unit"> hours </span>
+            </div>
+
+            <div class="chart-container">
+              <canvas id="hoursChart"></canvas>
+            </div>
+          </div>
+
+          <!-- Drive Wear -->
+
+          <div class="chart-card">
+            <div class="chart-header">
+              <div>
+                <h2>Drive Wear</h2>
+
+                <p>SSD health remaining</p>
+              </div>
+
+              <span class="chart-unit"> % </span>
+            </div>
+
+            <div class="chart-container">
+              <canvas id="wearChart"></canvas>
+            </div>
+          </div>
+
+          <!-- Power Cycles -->
+
+          <div class="chart-card">
+            <div class="chart-header">
+              <div>
+                <h2>Power Cycles</h2>
+
+                <p>Total power cycle count</p>
+              </div>
+
+              <span class="chart-unit"> cycles </span>
+            </div>
+
+            <div class="chart-container">
+              <canvas id="cyclesChart"></canvas>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <section class="table-card">
+        <div class="table-header">
+          <div>
+            <h2>Recent Readings</h2>
+
+            <p>Latest SMART data collected from the drive</p>
+          </div>
+
+          <button type="button" onclick="loadData()">Refresh</button>
+        </div>
+
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+
+                <th>Temperature</th>
+
+                <th>Power-On Hours</th>
+
+                <th>Drive Wear</th>
+
+                <th>Power Cycles</th>
+              </tr>
+            </thead>
+
+            <tbody id="readings-table"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer>
+        Last updated:
+
+        <span id="last-updated"> -- </span>
+      </footer>
+    </div>
+
+    <script>
+      const charts = {};
+
+      let selectedLimit = 7;
+
+      function setPeriod(limit) {
+        selectedLimit = limit;
+
+        document.querySelectorAll(".period-button").forEach((button) => {
+          const buttonLimit = Number(button.dataset.limit);
+
+          button.classList.toggle("active", buttonLimit === limit);
+        });
+
+        loadData();
+      }
+
+      function getDate(item) {
+        return new Date(item.year, item.month - 1, item.day);
+      }
+
+      function formatDate(item) {
+        return getDate(item).toLocaleDateString(undefined, {
+          month: "short",
+          day: "numeric",
+        });
+      }
+
+      function sortData(data) {
+        return [...data].sort((a, b) => getDate(a) - getDate(b));
+      }
+
+      function formatNumber(value) {
+        return Number(value).toLocaleString();
+      }
+
+      function formatDifference(value) {
+        const number = Number(value);
+
+        if (number > 0) {
+          return `+${number.toLocaleString()}`;
+        }
+
+        return number.toLocaleString();
+      }
+
+      function differenceHTML(value) {
+        const number = Number(value);
+
+        let className = "difference neutral";
+
+        if (number > 0) {
+          className = "difference positive";
+        } else if (number < 0) {
+          className = "difference negative";
+        }
+
+        return `
+        <span class="${className}">
+            (${formatDifference(number)})
+        </span>
+    `;
+      }
+      const chartOptions = {
+        responsive: true,
+
+        maintainAspectRatio: false,
+
+        interaction: {
+          mode: "index",
+
+          intersect: false,
+        },
+
+        plugins: {
+          legend: {
+            display: false,
+          },
+
+          tooltip: {
+            backgroundColor: "#111827",
+
+            titleColor: "#f9fafb",
+
+            bodyColor: "#d1d5db",
+
+            borderColor: "#374151",
+
+            borderWidth: 1,
+
+            padding: 10,
+          },
+        },
+
+        scales: {
+          x: {
+            grid: {
+              color: "rgba(255,255,255,0.05)",
+            },
+
+            ticks: {
+              color: "#9ca3af",
+            },
+          },
+
+          y: {
+            grid: {
+              color: "rgba(255,255,255,0.05)",
+            },
+
+            ticks: {
+              color: "#9ca3af",
+            },
+          },
+        },
+      };
+
+      function createChart(elementId, label, data, color, unit) {
+        const canvas = document.getElementById(elementId);
+
+        if (!canvas) {
+          return;
+        }
+
+        if (charts[elementId]) {
+          charts[elementId].destroy();
+        }
+
+        const labels = data.map(formatDate);
+
+        const values = data.map((item) => Number(item.value));
+
+        charts[elementId] = new Chart(canvas, {
+          type: "line",
+
+          data: {
+            labels: labels,
+
+            datasets: [
+              {
+                label: label,
+
+                data: values,
+
+                borderColor: color,
+
+                backgroundColor: color + "22",
+
+                borderWidth: 2,
+
+                fill: true,
+
+                tension: 0.35,
+
+                pointRadius: 4,
+
+                pointHoverRadius: 7,
+
+                pointBackgroundColor: color,
+
+                pointBorderColor: "#10151f",
+
+                pointBorderWidth: 2,
+              },
+            ],
+          },
+
+          options: chartOptions,
+        });
+      }
+
+      function updateSummary(latest) {
+        document.getElementById("current-temperature").textContent =
+          latest.temperature;
+
+        let temperatureText = "Normal";
+
+        if (latest.temperature >= 60) {
+          temperatureText = "High temperature";
+        } else if (latest.temperature >= 50) {
+          temperatureText = "Warm";
+        }
+
+        document.getElementById("temperature-detail").textContent =
+          temperatureText;
+
+        document.getElementById("current-hours").textContent = formatNumber(
+          latest.power_on_hours,
+        );
+
+        const wear = Number(latest.wear_percent);
+
+        document.getElementById("current-wear").textContent = wear;
+
+        const wearProgress = document.getElementById("wear-progress");
+
+        wearProgress.style.width = `${Math.max(0, Math.min(100, wear))}%`;
+
+        if (wear >= 75) {
+          wearProgress.className = "healthy";
+        } else if (wear >= 50) {
+          wearProgress.className = "warning";
+        } else {
+          wearProgress.className = "danger";
+        }
+
+        let wearText = "Excellent SSD health";
+
+        if (wear < 50) {
+          wearText = "Critical SSD health";
+        } else if (wear < 75) {
+          wearText = "Reduced SSD health";
+        } else if (wear < 90) {
+          wearText = "Good SSD health";
+        }
+
+        document.getElementById("wear-detail").textContent = wearText;
+
+        document.getElementById("current-cycles").textContent = formatNumber(
+          latest.power_cycles,
+        );
+      }
+
+      function updateTable(data) {
+        const table = document.getElementById("readings-table");
+
+        table.innerHTML = "";
+
+        for (
+          let displayIndex = data.length - 1;
+          displayIndex >= 0;
+          displayIndex--
+        ) {
+          const current = data[displayIndex];
+
+          const previous = displayIndex > 0 ? data[displayIndex - 1] : null;
+
+          let temperatureDifference = null;
+          let hoursDifference = null;
+          let wearDifference = null;
+          let cyclesDifference = null;
+
+          if (previous) {
+            temperatureDifference =
+              Number(current.temperature) - Number(previous.temperature);
+
+            hoursDifference =
+              Number(current.power_on_hours) - Number(previous.power_on_hours);
+
+            wearDifference =
+              Number(current.wear_percent) - Number(previous.wear_percent);
+
+            cyclesDifference =
+              Number(current.power_cycles) - Number(previous.power_cycles);
+          }
+
+          const row = document.createElement("tr");
+
+          const date =
+            `${current.year}-` +
+            `${String(current.month).padStart(2, "0")}-` +
+            `${String(current.day).padStart(2, "0")}`;
+
+          const temperatureDelta = previous
+            ? differenceHTML(temperatureDifference)
+            : "";
+
+          const hoursDelta = previous ? differenceHTML(hoursDifference) : "";
+
+          const wearDelta = previous ? differenceHTML(wearDifference) : "";
+
+          const cyclesDelta = previous ? differenceHTML(cyclesDifference) : "";
+
+          row.innerHTML = `
+
+            <td>
+                ${date}
+            </td>
+
+
+            <td>
+
+                <span class="reading-value">
+                    ${current.temperature}°C
+                </span>
+
+                ${temperatureDelta}
+
+            </td>
+
+
+            <td>
+
+                <span class="reading-value">
+                    ${formatNumber(current.power_on_hours)} h
+                </span>
+
+                ${hoursDelta}
+
+            </td>
+
+
+            <td>
+
+                <span class="reading-value health-value">
+                    ${current.wear_percent}%
+                </span>
+
+                ${wearDelta}
+
+            </td>
+
+
+            <td>
+
+                <span class="reading-value">
+                    ${formatNumber(current.power_cycles)}
+                </span>
+
+                ${cyclesDelta}
+
+            </td>
+
+        `;
+
+          table.appendChild(row);
+        }
+      }
+
+      async function loadData() {
+        try {
+          console.log(`Loading SMART data for last ${selectedLimit} logs...`);
+
+          const response = await fetch(`/api/logs?limit=${selectedLimit}`, {
+            cache: "no-store",
+          });
+
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+
+          const data = await response.json();
+
+          console.log("SMART data:", data);
+
+          if (!Array.isArray(data)) {
+            throw new Error(data.error || "API did not return an array");
+          }
+
+          if (data.length === 0) {
+            throw new Error("No SMART data available");
+          }
+
+          const sortedData = sortData(data);
+
+          const latest = sortedData[sortedData.length - 1];
+
+          updateSummary(latest);
+
+          createChart(
+            "temperatureChart",
+
+            "Temperature",
+
+            sortedData.map((item) => ({
+              ...item,
+              value: item.temperature,
+            })),
+
+            "#38bdf8",
+
+            "°C",
+          );
+
+          createChart(
+            "hoursChart",
+
+            "Power-On Hours",
+
+            sortedData.map((item) => ({
+              ...item,
+              value: item.power_on_hours,
+            })),
+
+            "#a78bfa",
+
+            " h",
+          );
+
+          createChart(
+            "wearChart",
+
+            "Drive Wear",
+
+            sortedData.map((item) => ({
+              ...item,
+              value: item.wear_percent,
+            })),
+
+            "#34d399",
+
+            "%",
+          );
+
+          createChart(
+            "cyclesChart",
+
+            "Power Cycles",
+
+            sortedData.map((item) => ({
+              ...item,
+              value: item.power_cycles,
+            })),
+
+            "#34d399",
+
+            "",
+          );
+
+          updateTable(sortedData);
+
+          document.getElementById("last-updated").textContent =
+            new Date().toLocaleString();
+        } catch (error) {
+          console.error("Failed to load SMART data:", error);
+
+          document.getElementById("last-updated").textContent =
+            "Failed to load data";
+
+          document.getElementById("readings-table").innerHTML = `
+            <tr>
+                <td
+                    colspan="5"
+                    style="
+                        color: #ef4444;
+                        text-align: center;
+                        padding: 30px;
+                    ">
+                    Failed to load SMART data:
+                    ${error.message}
+                </td>
+            </tr>
+        `;
+        }
+      }
+
+      loadData();
+
+      setInterval(loadData, 5 * 60 * 1000);
+    </script>
+  </body>
+</html>

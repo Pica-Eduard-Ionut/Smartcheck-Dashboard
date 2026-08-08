@@ -1,0 +1,29 @@
+services:
+
+  homelab-smartcheck-api:
+    build:
+      context: ./api
+      dockerfile: Containerfile
+
+    container_name: smartcheck-api
+
+    volumes:
+      - /opt/homelab_smartcheck/logs:/app/logs:ro
+
+    restart: unless-stopped
+
+
+  smart-monitor:
+    build:
+      context: ./dashboard
+      dockerfile: Containerfile
+
+    container_name: smart-monitor
+
+    ports:
+      - "6050:5000"
+
+    restart: unless-stopped
+
+    depends_on:
+      - homelab-smartcheck-api
