@@ -119,6 +119,15 @@
             >
               Last 30
             </button>
+
+            <button
+              type="button"
+              class="period-button"
+              data-limit="0"
+              onclick="setPeriod(0)"
+            >
+              All
+            </button>
           </div>
         </div>
 
@@ -567,7 +576,9 @@
 
       async function loadData() {
         try {
-          console.log(`Loading SMART data for last ${selectedLimit} logs...`);
+          // Improved log message to handle the "0" (All) case cleanly
+          const limitText = selectedLimit === 0 ? "all" : `last ${selectedLimit}`;
+          console.log(`Loading SMART data for ${limitText} logs...`);
 
           const response = await fetch(`/api/logs?limit=${selectedLimit}`, {
             cache: "no-store",
